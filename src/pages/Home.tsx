@@ -1,191 +1,322 @@
 // dependencies
-import { Link } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+
+// components
+import NestHero from "../components/common/NestHero";
+import NestCard, { NestCardSkeleton } from "../components/nest/NestCard";
+import PickUpCard from "../components/nest/PickUpCard";
+import NestDetailPanel from "../components/nest/NestDetailPanel";
+import { PillGroup, UnderlineTabs } from "../components/ui/Pills";
+import { buttonClasses, inputClasses } from "../components/ui/styles";
+
+// hooks
+import { useAuth } from "../hooks/useFirebaseAuth";
+import { useFecthAllMangaItems, useFetchAllMovieItems, useFetchAllSeriesItems } from "../hooks/useFirestore";
+import { useNestUpdate } from "../hooks/useNestUpdate";
+
+// utility
+import { BUCKET_TABS, fromManga, fromMovie, fromSeries, stepPatch, type NestBucket, type NestItem, type NestKind } from "../utility/nest";
+
+
+type TypeFilter = NestKind | "all";
+type BucketFilter = NestBucket | "all";
+
+const LOAD_STEP = 12;
+
+const parseType = (value: string | null): TypeFilter => {
+    if (value === "series") return "series";
+    if (value === "movie" || value === "movies") return "movie";
+    if (value === "manga") return "manga";
+    return "all";
+};
+
 
 const Home = () => {
-    const [isMobileView, setIsMobileView] = useState(window.innerWidth <= 830)
+    // context
+    const { user } = useAuth();
+    const canEdit = !!user;
 
-    useEffect(() => {
-        const handleResize = () => {
-            setIsMobileView(window.innerWidth <= 830);
-        };
+    // data
+    const seriesQuery = useFetchAllSeriesItems();
+    const movieQuery = useFetchAllMovieItems();
+    const mangaQuery = useFecthAllMangaItems();
+    const updater = useNestUpdate();
 
-        // run once on mount to be safe
-        handleResize();
+    const isLoading = seriesQuery.isLoading || movieQuery.isLoading || mangaQuery.isLoading;
+    const errors = [seriesQuery.error, movieQuery.error, mangaQuery.error].filter(Boolean) as Error[];
 
-        window.addEventListener("resize", handleResize);
+    // url state
+    const [params, setParams] = useSearchParams();
+    const typeFilter = parseType(params.get("type"));
+    const selectedKey = params.get("item");
 
-        return () => {
-            window.removeEventListener("resize", handleResize);
-        };
-    }, []);
+    // local state
+    const [bucketFilter, setBucketFilter] = useState<BucketFilter>("all");
+    const [searchQuery, setSearchQuery] = useState<string>("");
+    const [ratingSort, setRatingSort] = useState<"Asc" | "Dsc">("Dsc");
+    const [visibleCount, setVisibleCount] = useState<number>(LOAD_STEP);
+    const [sheetOpen, setSheetOpen] = useState<boolean>(false);
+
+
+    // all items in one list
+    const allItems = useMemo<NestItem[]>(() => [
+        ...(movieQuery.data ?? []).map(fromMovie),
+        ...(seriesQuery.data ?? []).map(fromSeries),
+        ...(mangaQuery.data ?? []).map(fromManga),
+    ], [movieQuery.data, seriesQuery.data, mangaQuery.data]);
+
+    const counts = useMemo(() => ({
+        all: allItems.length,
+        movie: allItems.filter((i) => i.kind === "movie").length,
+        series: allItems.filter((i) => i.kind === "series").length,
+        manga: allItems.filter((i) => i.kind === "manga").length,
+    }), [allItems]);
+
+    // derived filtered list
+    const filteredItems = useMemo(() => {
+        let items = [...allItems];
+
+        if (typeFilter !== "all") items = items.filter((i) => i.kind === typeFilter);
+        if (bucketFilter !== "all") items = items.filter((i) => i.bucket === bucketFilter);
+
+        const q = searchQuery.trim().toLowerCase();
+        if (q) items = items.filter((i) => i.title.toLowerCase().includes(q));
+
+        items.sort((a, b) =>
+            (ratingSort === "Asc" ? a.rating - b.rating : b.rating - a.rating) || a.title.localeCompare(b.title)
+        );
+        return items;
+    }, [allItems, typeFilter, bucketFilter, searchQuery, ratingSort]);
+
+    const visibleItems = filteredItems.slice(0, visibleCount);
+
+    const pickUpItems = useMemo(() =>
+        allItems
+            .filter((i) => i.bucket === "inProgress")
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .slice(0, 4),
+    [allItems]);
+
+    const selectedItem =
+        filteredItems.find((i) => i.key === selectedKey) ??
+        allItems.find((i) => i.key === selectedKey) ??
+        filteredItems[0];
+
+
+    // handlers
+    const updateParams = (changes: Record<string, string | null>) => {
+        const next = new URLSearchParams(params);
+        Object.entries(changes).forEach(([k, v]) => (v === null ? next.delete(k) : next.set(k, v)));
+        setParams(next, { replace: true });
+    };
+
+    const handleTypeFilter = (value: TypeFilter) => {
+        updateParams({ type: value === "all" ? null : value });
+        setVisibleCount(LOAD_STEP);
+    };
+
+    const handleBucketFilter = (value: BucketFilter) => {
+        setBucketFilter(value);
+        setVisibleCount(LOAD_STEP);
+    };
+
+    const handleSearch = (value: string) => {
+        setSearchQuery(value);
+        setVisibleCount(LOAD_STEP);
+    };
+
+    const handleSelect = (item: NestItem) => {
+        updateParams({ item: item.key });
+        setSheetOpen(true);
+    };
+
+    // pick up cards live above the grid, so bring the panel into view on desktop
+    const handlePickUpSelect = (item: NestItem) => {
+        handleSelect(item);
+        if (window.matchMedia("(min-width: 1024px)").matches) {
+            document.getElementById("whole-nest")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+    };
+
+    const handleStep = (item: NestItem) => {
+        const patch = stepPatch(item, 1);
+        if (patch) updater.save(item, patch);
+    };
+
+    const addLink = `/add?type=${typeFilter === "all" ? "series" : typeFilter}`;
+
+    const typeOptions = [
+        { value: "all" as TypeFilter, label: `All ${counts.all}` },
+        { value: "movie" as TypeFilter, label: `Movies ${counts.movie}` },
+        { value: "series" as TypeFilter, label: `Series ${counts.series}` },
+        { value: "manga" as TypeFilter, label: `Manga ${counts.manga}` },
+    ];
+
 
     return (
-        <div className="flex flex-col items-center justify-start min-h-svh bg-[#0e0e0e] text-white overflow-hidden">
-            {/* Banner Section */}
-            <div className="relative w-full h-[100vh] flex items-center justify-center overflow-hidden">
-                {/* Background Image */}
-                <img
-                    className="absolute inset-0 w-full h-full object-cover object-[48%_center] lg:object-center"
-                    src="/imgs/media_nest_banner.png"
-                    alt="Media Nest Banner"
-                />
+        <div className="min-h-svh bg-nest-bg pb-24">
+            <NestHero
+                title={<>Everything I watch,<br className="hidden sm:block" /> read, and love.</>}
+                subtitle="All in one cozy nest."
+            />
 
-                {/* Gradient Overlay */}
-                <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/80"></div>
+            <main className="mx-auto flex max-w-[90rem] flex-col gap-16 px-5 pt-10 sm:px-10 lg:px-14">
+                {errors.length > 0 && (
+                    <div className="rounded-2xl border border-nest-danger/40 bg-nest-danger/10 px-5 py-4 text-[15px]">
+                        Some of the nest couldn't load: {errors.map((e) => e.message).join(", ")}
+                    </div>
+                )}
 
-                {/* Title */}
-                <div className="relative z-10 flex flex-col items-center justify-center text-center px-4">
-                    <h1 className="text-2xl sm:text-4xl md:text-7xl font-extrabold text-white drop-shadow-lg">
-                        Welcome to{" "}
-                        <span className="text-[#D69500]">Media Nest</span>
-                    </h1>
-                    <p className="text-lg md:text-xl text-gray-300 mt-4 max-w-2xl">
-                        Tracking everything I watch, read, and love. All in one
-                        cozy nest.
-                    </p>
+                {/* pick up where I left off */}
+                {pickUpItems.length > 0 && (
+                    <section className="flex flex-col gap-6">
+                        <h2 className="font-display text-3xl font-bold">Pick up where I left off</h2>
+                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                            {pickUpItems.map((item) => (
+                                <PickUpCard
+                                    key={item.key}
+                                    item={item}
+                                    canEdit={canEdit}
+                                    onSelect={handlePickUpSelect}
+                                    onStep={handleStep}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {/* the whole nest */}
+                <section id="whole-nest" className="flex flex-col gap-8 scroll-mt-6">
+                    <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                        <h2 className="font-display text-3xl font-bold">The whole nest</h2>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <input
+                                type="search"
+                                value={searchQuery}
+                                placeholder="Search by name"
+                                onChange={(e) => handleSearch(e.target.value)}
+                                className={`${inputClasses} rounded-full py-2.5 sm:w-72`}
+                            />
+                            <div className="flex gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setRatingSort((prev) => (prev === "Dsc" ? "Asc" : "Dsc"))}
+                                    className={buttonClasses("outline", "md", "flex-1 sm:flex-none")}
+                                >
+                                    {ratingSort === "Dsc" ? "Highest rated" : "Lowest rated"}
+                                </button>
+                                {canEdit && (
+                                    <Link to={addLink} className={buttonClasses("amber", "md", "flex-1 sm:flex-none")}>
+                                        Add to nest
+                                    </Link>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+                        <div className="-mx-5 flex gap-2.5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+                            <PillGroup options={typeOptions} value={typeFilter} onChange={handleTypeFilter} ariaLabel="Media type" className="flex-nowrap" />
+                            <Link
+                                to="/coming-soon"
+                                className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-nest-chip px-5 py-3 text-[15px] font-medium text-nest-text/80 hover:bg-nest-chip-hover"
+                            >
+                                Books soon
+                            </Link>
+                        </div>
+                        <UnderlineTabs options={BUCKET_TABS} value={bucketFilter} onChange={handleBucketFilter} />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+                        {/* grid */}
+                        <div className="flex flex-col gap-10">
+                            {isLoading ? (
+                                <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
+                                    {Array.from({ length: 8 }).map((_, i) => <NestCardSkeleton key={i} />)}
+                                </div>
+                            ) : filteredItems.length === 0 ? (
+                                <div className="flex flex-col items-start gap-4 rounded-3xl bg-nest-panel p-8">
+                                    <p className="font-display text-2xl font-bold">
+                                        {allItems.length === 0 ? "The nest is empty, for now" : "Nothing here yet"}
+                                    </p>
+                                    <p className="text-nest-muted">
+                                        {allItems.length === 0
+                                            ? "Everything you add will settle in here."
+                                            : "Try another tab or search for something else."}
+                                    </p>
+                                    {canEdit && (
+                                        <Link to={addLink} className={buttonClasses("amber", "md")}>Add to nest</Link>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 xl:grid-cols-4">
+                                    {visibleItems.map((item) => (
+                                        <NestCard
+                                            key={item.key}
+                                            item={item}
+                                            selected={item.key === selectedItem?.key}
+                                            onSelect={handleSelect}
+                                        />
+                                    ))}
+                                </div>
+                            )}
+
+                            {visibleCount < filteredItems.length && (
+                                <button
+                                    type="button"
+                                    onClick={() => setVisibleCount((prev) => prev + LOAD_STEP)}
+                                    className={buttonClasses("chip", "lg", "self-center")}
+                                >
+                                    Load more
+                                </button>
+                            )}
+                        </div>
+
+                        {/* detail panel (desktop) */}
+                        <aside className="hidden lg:block">
+                            {selectedItem && (
+                                <div className="sticky top-6">
+                                    <NestDetailPanel
+                                        key={selectedItem.key}
+                                        item={selectedItem}
+                                        canEdit={canEdit}
+                                        updater={updater}
+                                        onDeleted={() => updateParams({ item: null })}
+                                    />
+                                </div>
+                            )}
+                        </aside>
+                    </div>
+                </section>
+            </main>
+
+            {/* detail sheet (mobile) */}
+            {sheetOpen && selectedItem && (
+                <div
+                    className="fixed inset-0 z-50 flex items-end bg-black/70 lg:hidden"
+                    onClick={() => setSheetOpen(false)}
+                >
+                    <div
+                        className="max-h-[92svh] w-full overflow-y-auto rounded-t-3xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <NestDetailPanel
+                            key={selectedItem.key}
+                            item={selectedItem}
+                            canEdit={canEdit}
+                            updater={updater}
+                            onClose={() => setSheetOpen(false)}
+                            onDeleted={() => {
+                                setSheetOpen(false);
+                                updateParams({ item: null });
+                            }}
+                        />
+                    </div>
                 </div>
-
-                {/* Media Buttons (Manual Placement Control) */}
-                <div className="absolute inset-0 z-20">
-                    { !isMobileView ? (
-                        <DesktopHomeLinks />
-                    ): (
-                        <MobileHomeLinks />
-                    )}
-                </div>
-            </div>
+            )}
         </div>
     );
 };
-
-
-// fancy link with cool hover
-const FancyLink = (
-    {to, width, height, top, left, rotate}: 
-    {to: string, width: string, height: string, top: string, left: string, rotate: string}
-) => {
-    return (
-        <Link
-            to={to}
-            className="absolute border-4 border-transparent rounded-full transition-all duration-300 group"
-            style={{
-                width: width,
-                height: height,
-                top: top,
-                left: left,
-                transform: `rotate(${rotate}deg)`,
-            }}
-        >
-            {/* blur edges */}
-            <span className="absolute inset-0 rounded-xl opacity-0 blur-[10px] transition-opacity duration-300 group-hover:opacity-100"
-                style={{
-                background: `radial-gradient(
-                    circle at center, 
-                    rgba(255,255,255,0.35) 0%, 
-                    rgba(255,255,255,0.15) 50%, 
-                    rgba(255,255,255,0.1) 60%, 
-                    rgba(255,255,255,0) 100%
-                )`,
-                }}
-            ></span>
-        </Link>
-    );
-};
-
-
-// desktop version of fancy links
-const DesktopHomeLinks = () => {
-    return (
-        <>
-        {/* Movies */}
-        <FancyLink 
-            to="/movies"
-            width= "14%"
-            height= "25%"
-            top= "20%"
-            left= "33%"
-            rotate= "80"
-        />
-
-        {/* Series */}
-        <FancyLink 
-            to="/series"
-            width= "14%"
-            height= "23%"
-            top= "20%"
-            left= "49%"
-            rotate= "10"
-        />
-
-        {/* Books */}
-        <FancyLink 
-            to="/coming-soon"
-            width= "14%"
-            height= "26%"
-            top= "57%"
-            left= "32%"
-            rotate= "70"
-        />
-
-        {/* Manga */}
-        <FancyLink 
-            to="/manga"
-            width= "15%"
-            height= "27%"
-            top= "55%"
-            left= "51%"
-            rotate= "22"
-        />
-        </>
-    )
-}
-
-// mobile version of fancy links
-const MobileHomeLinks = () => {
-    return (
-        <>
-        {/* Movies */}
-        <FancyLink 
-            to="/movies"
-            width= "36%"
-            height= "19%"
-            top= "27%"
-            left= "9%"
-            rotate= "80"
-        />
-
-        {/* Series */}
-        <FancyLink 
-            to="/series"
-            width= "30%"
-            height= "20%"
-            top= "26%"
-            left= "54%"
-            rotate= "10"
-        />
-
-        {/* Books */}
-        <FancyLink 
-            to="/coming-soon"
-            width= "31%"
-            height= "20%"
-            top= "54%"
-            left= "9%"
-            rotate= "70"
-        />
-
-        {/* Manga */}
-        <FancyLink 
-            to="/manga"
-            width= "30%"
-            height= "20%"
-            top= "53%"
-            left= "60%"
-            rotate= "22"
-        />
-        </>
-    )
-}
 
 export default Home;
