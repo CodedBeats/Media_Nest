@@ -5,7 +5,6 @@ import { Link, useSearchParams } from "react-router-dom";
 // components
 import NestHero from "../components/common/NestHero";
 import NestCard, { NestCardSkeleton } from "../components/nest/NestCard";
-import PickUpCard from "../components/nest/PickUpCard";
 import NestDetailPanel from "../components/nest/NestDetailPanel";
 import { PillGroup, UnderlineTabs } from "../components/ui/Pills";
 import { buttonClasses, inputClasses } from "../components/ui/styles";
@@ -91,13 +90,6 @@ const Home = () => {
 
     const visibleItems = filteredItems.slice(0, visibleCount);
 
-    const pickUpItems = useMemo(() =>
-        allItems
-            .filter((i) => i.bucket === "inProgress")
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .slice(0, 4),
-    [allItems]);
-
     const selectedItem =
         filteredItems.find((i) => i.key === selectedKey) ??
         allItems.find((i) => i.key === selectedKey) ??
@@ -131,19 +123,6 @@ const Home = () => {
         setSheetOpen(true);
     };
 
-    // pick up cards live above the grid, so bring the panel into view on desktop
-    const handlePickUpSelect = (item: NestItem) => {
-        handleSelect(item);
-        if (window.matchMedia("(min-width: 1024px)").matches) {
-            document.getElementById("whole-nest")?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-    };
-
-    const handleStep = (item: NestItem) => {
-        const patch = stepPatch(item, 1);
-        if (patch) updater.save(item, patch);
-    };
-
     const addLink = `/add?type=${typeFilter === "all" ? "series" : typeFilter}`;
 
     const typeOptions = [
@@ -166,24 +145,6 @@ const Home = () => {
                     <div className="rounded-2xl border border-nest-danger/40 bg-nest-danger/10 px-5 py-4 text-[15px]">
                         Some of the nest couldn't load: {errors.map((e) => e.message).join(", ")}
                     </div>
-                )}
-
-                {/* pick up where I left off */}
-                {pickUpItems.length > 0 && (
-                    <section className="flex flex-col gap-6">
-                        <h2 className="font-display text-3xl font-bold">Pick up where I left off</h2>
-                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                            {pickUpItems.map((item) => (
-                                <PickUpCard
-                                    key={item.key}
-                                    item={item}
-                                    canEdit={canEdit}
-                                    onSelect={handlePickUpSelect}
-                                    onStep={handleStep}
-                                />
-                            ))}
-                        </div>
-                    </section>
                 )}
 
                 {/* the whole nest */}
