@@ -63,18 +63,18 @@ export const fetchMovieDataAPI = async (movieName: string): Promise<MovieItem | 
 }
 
 
-// fetch manga data
+// fetch manga data //! fix
 export const fetchAllMangaItemsEnriched = async () => {
     const data = await fetchAllMangaItems()
 
     return Promise.all(
         data.map(async (manga) => {
-            // priority 1 - existing URL
+            // priority 1 - existing preset URL
             if (manga.imgUrl) {
                 return { ...manga, coverUrl: manga.imgUrl }
             }
 
-            // priority 2 - mangadex ID
+            // priority 2 - url from anilist
             if (manga.mangadexID) {
                 try {
                     console.log("mangadexID:", manga.mangadexID)

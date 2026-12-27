@@ -107,15 +107,6 @@ export const AddMangaForm = ({ closeForm }: { closeForm: () => void }) => {
                         setFormData({ ...formData, imgUrl: e.target.value });
                     }}
                 />
-                {/* <CustomInput
-                    label="MangaDex ID"
-                    inputType="text"
-                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                    value={formData.mangadexID || ""}
-                    onChange={(e) => {
-                        setFormData({ ...formData, mangadexID: e.target.value });
-                    }}
-                /> */}
                 <CustomInput
                     label="Title"
                     inputType="text"

@@ -8,7 +8,7 @@ pull from master into vercel-deployment, push
 ### Branches
 - auth
 - firebase
-- mangadex-api
+- anilist-api
 - omdb-api
 - tvmaze-api
 - ui

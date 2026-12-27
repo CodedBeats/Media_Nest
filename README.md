@@ -39,7 +39,7 @@ Supports tailored tracking for each media type:
 (Personal use)
 - Add new media via external APIs  
 - Update progress, rating, and metadata  
-- Automatic media info retrieval from MangaDex, OMDB, and TVMaze
+- Automatic media info retrieval from AniList, OMDB, and TVMaze
 
 ---
 
@@ -56,7 +56,7 @@ Supports tailored tracking for each media type:
 - Vercel Serverless Functions  
 
 ### External APIs
-- MangaDex API (Manga)  
+- AniList API (Manga)  
 - OMDB API (Movies)  
 - TVMaze API (Series)  
 
