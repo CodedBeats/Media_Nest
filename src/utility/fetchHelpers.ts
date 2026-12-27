@@ -23,6 +23,15 @@ export const fetchSeriesDataAPI = async (seriesName: string): Promise<SeriesItem
             status: "none",
             progress: "S0 EP0 episodeTitle",
             rating: 0,
+            description: fetchedSeriesData?.description,
+            genres: fetchedSeriesData?.genres,
+            cast: fetchedSeriesData?.cast,
+            creators: fetchedSeriesData?.creators,
+            firstAired: fetchedSeriesData?.firstAired,
+            lastAired: fetchedSeriesData?.lastAired,
+            episodeLength: fetchedSeriesData?.episodeLength,
+            generalScore: fetchedSeriesData?.generalScore,
+            seriesStatus: fetchedSeriesData?.seriesStatus,
         }
 
         console.log(seriesDataFoundation)
@@ -49,7 +58,13 @@ export const fetchMovieDataAPI = async (movieName: string): Promise<MovieItem | 
             director: fetchedMovieData.director,
             status: "Status: None",
             rating: 0,
-            watchProgressTime: "00:00:00"
+            watchProgressTime: "00:00:00",
+            description: fetchedMovieData.description,
+            genres: fetchedMovieData.genres,
+            runtime: fetchedMovieData.runtime,
+            cast: fetchedMovieData.cast,
+            generalScore: fetchedMovieData.generalScore,
+            imdbID: fetchedMovieData.imdbID,
         }
 
         console.log(movieDataFoundation)

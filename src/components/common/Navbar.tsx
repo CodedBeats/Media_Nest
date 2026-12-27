@@ -1,9 +1,11 @@
 // dependencies
-import { Link } from "react-router-dom";
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from "react-router-dom";
 // context
 import { useAuth } from "../../hooks/useFirebaseAuth";
 
+
+const pillClasses = `rounded-full bg-nest-bg/85 px-5 py-2.5 text-[15px] font-semibold text-nest-text backdrop-blur-sm
+    transition-colors hover:bg-nest-chip cursor-pointer`;
 
 const Navbar = () => {
     // context
@@ -17,35 +19,23 @@ const Navbar = () => {
     };
 
     return (
-        <div 
-            className="fixed flex items-center justify-around sm:justify-between px-5 sm:px-5 md:px-20 py-3 
-            bg-gray-800/50 w-full backdrop-blur-md z-50"
-            style={{ maxWidth: `${window.innerWidth}px` }}
-        >
-            <NavItem to="/" label="Media Nest" />
-            {user ? (
-                <button
-                    onClick={handleLogout}
-                    className="text-red-400 text-lg font-semibold border-b-2 border-solid border-transparent transition
-                    hover:border-white hover:text-white"
-                >
-                    Logout
-                </button>
-            ) : (
-                <NavItem to="/login" label="Admin Login" />
-            )}
-        </div>
+        <header className="absolute inset-x-0 top-0 z-40">
+            <nav className="mx-auto flex max-w-[90rem] items-center justify-between px-5 py-5 sm:px-10 sm:py-6 lg:px-14">
+                <Link to="/" aria-label="Media Nest home" className="shrink-0">
+                    <img src="/logo/logo-horizontal.svg" alt="Media Nest" className="h-7 sm:h-9 w-auto" />
+                </Link>
+                {user ? (
+                    <button onClick={handleLogout} className={pillClasses}>
+                        Logout
+                    </button>
+                ) : (
+                    <Link to="/login" className={pillClasses}>
+                        Admin login
+                    </Link>
+                )}
+            </nav>
+        </header>
     );
 };
-
-const NavItem = ({ to, label }: { to: string; label: string }) => (
-    <Link
-        to={to}
-        className="text-blue-400 text-lg font-semibold border-b-2 border-solid border-transparent transition
-        hover:border-white hover:text-white"
-    >
-        {label}
-    </Link>
-);
 
 export default Navbar;

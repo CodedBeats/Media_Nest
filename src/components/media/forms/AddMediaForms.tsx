@@ -1,38 +1,85 @@
 // dependencies
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { useNavigate } from "react-router-dom"
 
 // components
-import { MediaStatusBtn } from "../../btns/MediaStatusBtn"
-import { CustomInput, CustomDropdown } from "../../common/FormFields"
+import { AddFormLayout, AddPreviewPanel, FormSection, TitleLookup, type GrabState } from "./AddFormParts"
+import { ChipInput, Field, RatingInput, Select, TextArea, TextInput } from "../../ui/Form"
+import { PillGroup } from "../../ui/Pills"
 
 // api
-import { createMangaItem, createMovieItem, createSeriesItem } from "../../../apis/firebase/firestore"
+import {
+    createMangaItem,
+    createMovieItem,
+    createSeriesItem,
+    updateMangaItemByID,
+    updateMovieItemByID,
+    updateSeriesItemByID,
+} from "../../../apis/firebase/firestore"
 
 // utility
-import { type MangaItem, type MovieItem, type SeriesItem } from "../../../utility/interfaces"
+import { type MangaItem, type MovieItem, type SeriesAiringStatus, type SeriesItem } from "../../../utility/interfaces"
 import { checkEmptyInput } from "../../../utility/manipulateStr"
 import { fetchMovieDataAPI, fetchSeriesDataAPI } from "../../../utility/fetchHelpers"
+import {
+    STATUS_OPTIONS,
+    buildMangaProgress,
+    cleanForSave,
+    formatWatchTime,
+    fromManga,
+    fromMovie,
+    fromSeries,
+    normaliseStatus,
+    parseMangaProgress,
+    parseSeriesProgress,
+    parseWatchMinutes,
+} from "../../../utility/nest"
+
+
+interface AddFormProps<T> {
+    editItem?: T;
+    header?: ReactNode;
+}
+
+// "" -> undefined, "8.5" -> 8.5
+const toNum = (value: string): number | undefined => {
+    const n = parseFloat(value);
+    return isNaN(n) ? undefined : n;
+};
+
+const SAVE_ERROR = "Couldn't save that. Try again in a moment.";
+
+const statusPills = (kind: "series" | "movie" | "manga") =>
+    STATUS_OPTIONS[kind].map((s) => ({ value: s, label: s }));
 
 
 
-// add manga form
-export const AddMangaForm = ({ closeForm }: { closeForm: () => void }) => {
+// add / edit manga form
+const EMPTY_MANGA: MangaItem = {
+    mangadexID: "",
+    title: "",
+    author: "",
+    status: "Plan to Read",
+    rating: 0,
+    progress: "/",
+    imgUrl: "",
+    readMangaUrl: "",
+};
+
+export const AddMangaForm = ({ editItem, header }: AddFormProps<MangaItem>) => {
     // react query
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
+    const isEdit = !!editItem?.id;
 
     // state
-    const [formData, setFormData] = useState<MangaItem>({
-        mangadexID: "",
-        title: "",
-        author: "",
-        status: "Status: None",
-        rating: 0,
-        progress: "/",
-        imgUrl: "",
-        readMangaUrl: "",
-    });
-    const [statusLabelState, setStatusLabelState] = useState<string>("Status: None");
+    const [formData, setFormData] = useState<MangaItem>(editItem ?? EMPTY_MANGA);
+    const [statusLabelState, setStatusLabelState] = useState<string>(normaliseStatus("manga", editItem?.status));
+    const [submitting, setSubmitting] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const { current: chaptersRead, total: totalChapters } = parseMangaProgress(formData);
 
     // handle set status
     const handleSetStatus = (status: string) => {
@@ -40,179 +87,177 @@ export const AddMangaForm = ({ closeForm }: { closeForm: () => void }) => {
         setFormData({ ...formData, status: status });
     };
 
-    // handle create manga item
-    const handleCreateMangaItem = () => {
+    const handleClear = () => {
+        setFormData({ ...EMPTY_MANGA, id: formData.id, title: formData.title, status: statusLabelState, rating: formData.rating, notes: formData.notes });
+    };
+
+    // handle create / update manga item
+    const handleSaveMangaItem = async () => {
         // validate form data
         if (
             !checkEmptyInput(formData.title) ||
             !checkEmptyInput(formData.author)
         ) {
-            alert("Required fields: Title, Author, Image URL");
+            setError("Manga needs a title and an author.");
             return;
         }
 
-        // create manga item
-        createMangaItem(formData)
-            .then(() => {
-                // console.log("manga added successfully");
-            })
-            .catch((error) => {
-                console.error("Failed to add manga:", error);
-            });
+        const { id, ...rest } = formData;
+        const payload = cleanForSave({ ...rest, status: statusLabelState, updatedAt: Date.now() });
 
-        // reset form data
-        setFormData({
-            title: "",
-            author: "",
-            status: "Status: None",
-            rating: 0,
-            progress: "/",
-            imgUrl: "",
-        });
-        setStatusLabelState("Status: None");
+        setSubmitting(true);
+        setError(null);
+        try {
+            if (isEdit && id) await updateMangaItemByID(id, payload);
+            else await createMangaItem(payload);
 
-        // background refetch
-        queryClient.invalidateQueries({ queryKey: ["mangaItems"] });
+            // background refetch
+            queryClient.invalidateQueries({ queryKey: ["mangaItems"] });
+            navigate(isEdit ? `/?type=manga&item=manga:${id}` : "/?type=manga");
+        } catch (error) {
+            console.error("Failed to save manga:", error);
+            setError(SAVE_ERROR);
+            setSubmitting(false);
+        }
     };
 
+    const previewItem = fromManga({
+        ...formData,
+        id: formData.id ?? "preview",
+        status: statusLabelState,
+        coverUrl: formData.imgUrl ?? "",
+    });
+
     return (
-        <div className="bg-[#1f1f1f] rounded-2xl shadow-xl p-6 sm:p-10 w-full flex flex-col gap-6 text-white">
-            {/* header */}
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#D69500]">Add New Manga</h2>
-                <button
-                    className="px-3 py-1 sm:px-4 sm:py-2 bg-blue-700 rounded-lg hover:bg-blue-600 transition text-sm"
-                    onClick={closeForm}
-                >
-                    Close
-                </button>
-            </div>
+        <AddFormLayout
+            header={header}
+            preview={
+                <AddPreviewPanel
+                    item={previewItem}
+                    submitLabel={isEdit ? "Save changes" : "Add to nest"}
+                    onSubmit={handleSaveMangaItem}
+                    submitting={submitting}
+                    error={error}
+                />
+            }
+        >
+            <TitleLookup
+                value={formData.title}
+                onChange={(title) => setFormData({ ...formData, title })}
+                grabState="idle"
+                source="AniList"
+                onClear={handleClear}
+                disabledHint="AniList lookup is coming soon. Fill in the details yourself for now."
+            />
 
-            {/* form fields */}
-            <div className="flex flex-col gap-4">
-                {/* manga poster */}
-                <div className="flex justify-center">
-                    <img
-                        src={formData.imgUrl}
-                        alt={``}
-                        className="w-[50%]"
-                    />
-                </div>
-                <CustomInput
-                    label="Cover Image"
-                    inputType="text"
-                    placeholder="Image URL"
-                    value={formData.imgUrl || ""}
-                    onChange={(e) => {
-                        setFormData({ ...formData, imgUrl: e.target.value });
-                    }}
-                />
-                <CustomInput
-                    label="Title"
-                    inputType="text"
-                    placeholder="Manga Title"
-                    value={formData.title}
-                    onChange={(e) => {
-                        setFormData({ ...formData, title: e.target.value });
-                    }}
-                />
-                <CustomInput
-                    label="Author"
-                    inputType="text"
-                    placeholder="Manga Author"
-                    value={formData.author}
-                    onChange={(e) => {
-                        setFormData({ ...formData, author: e.target.value });
-                    }}
-                />
+            <FormSection title="Where I'm up to">
+                <Field label="My status">
+                    <PillGroup options={statusPills("manga")} value={statusLabelState} onChange={handleSetStatus} ariaLabel="My status" />
+                </Field>
 
-                {/* status */}
-                <div className="flex flex-col gap-2">
-                    <label className="text-[#D69500] text-xl font-semibold">Status</label>
-                    <MediaStatusBtn
-                        disabled={false}
-                        currentStatus={statusLabelState}
-                        options={[
-                            "Status: None",
-                            "Reading",
-                            "Completed",
-                            "On Hold",
-                            "Dropped",
-                            "Plan to Read",
-                        ]}
-                        onSelect={(newStatus) => handleSetStatus(newStatus)}
-                    />
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    <Field label="Chapters read">
+                        <TextInput
+                            type="number"
+                            min={0}
+                            value={chaptersRead || ""}
+                            placeholder="0"
+                            onChange={(e) => setFormData({ ...formData, progress: buildMangaProgress(toNum(e.target.value) ?? 0, totalChapters) })}
+                        />
+                    </Field>
+                    <Field label="Total chapters" hint="if known">
+                        <TextInput
+                            type="number"
+                            min={0}
+                            value={totalChapters ?? ""}
+                            placeholder="?"
+                            onChange={(e) => {
+                                const total = toNum(e.target.value);
+                                setFormData({ ...formData, totalChapters: total, progress: buildMangaProgress(chaptersRead, total) });
+                            }}
+                        />
+                    </Field>
                 </div>
 
-                <CustomInput
-                    label="Progress"
-                    inputType="text"
-                    placeholder="Chpater progress: ##/##"
-                    value={formData.progress}
-                    onChange={(e) => {
-                        setFormData({ ...formData, progress: e.target.value });
-                    }}
-                />
-                <CustomInput
-                    label="Rating"
-                    inputType="number"
-                    placeholder="Manga Rating: 1-10"
-                    value={formData.rating.toString()}
-                    onChange={(e) => {
-                        setFormData({
-                            ...formData,
-                            rating: parseInt(e.target.value),
-                        });
-                    }}
-                />
-                <CustomInput
-                    label="Continue"
-                    inputType="text"
-                    placeholder="https://readMangaOnlineUrl.com/"
-                    value={formData.readMangaUrl || ""}
-                    onChange={(e) => {
-                        setFormData({ ...formData, readMangaUrl: e.target.value });
-                    }}
-                />
-            </div>
+                <RatingInput value={formData.rating} onChange={(rating) => setFormData({ ...formData, rating })} />
 
-            {/* create manga */}
-            <button
-                className="w-full py-2 sm:py-3 mt-4 bg-[#058000] text-white font-bold rounded-lg hover:bg-[#48d843] hover:text-black transition"
-                onClick={handleCreateMangaItem}
-            >
-                Create Manga
-            </button>
-        </div>
+                <Field label="Notes" hint="optional">
+                    <TextArea value={formData.notes ?? ""} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} />
+                </Field>
+            </FormSection>
+
+            <FormSection title="The details" subtitle="Fill in what you know. The rest can come later.">
+                <Field label="Description">
+                    <TextArea rows={4} value={formData.description ?? ""} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
+                </Field>
+
+                <Field label="Genres">
+                    <ChipInput values={formData.genres ?? []} onChange={(genres) => setFormData({ ...formData, genres })} />
+                </Field>
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    <Field label="Author">
+                        <TextInput value={formData.author} placeholder="Who wrote it?" onChange={(e) => setFormData({ ...formData, author: e.target.value })} />
+                    </Field>
+                    <Field label="General score" hint="out of 10">
+                        <TextInput type="number" step={0.1} value={formData.generalScore ?? ""} onChange={(e) => setFormData({ ...formData, generalScore: toNum(e.target.value) })} />
+                    </Field>
+                </div>
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    <Field label="Cover image">
+                        <TextInput value={formData.imgUrl ?? ""} placeholder="Image URL" onChange={(e) => setFormData({ ...formData, imgUrl: e.target.value })} />
+                    </Field>
+                    <Field label="Read online" hint="link">
+                        <TextInput value={formData.readMangaUrl ?? ""} placeholder="https://" onChange={(e) => setFormData({ ...formData, readMangaUrl: e.target.value })} />
+                    </Field>
+                </div>
+            </FormSection>
+        </AddFormLayout>
     );
 };
 
 
 
-// add tv series form
-export const AddSeriesForm = ({ closeForm }: { closeForm: () => void }) => {
+// add / edit tv series form
+const EMPTY_SERIES: SeriesItem = {
+    tvMazeID: 0,
+    title: "",
+    status: "Plan to Watch",
+    rating: 0,
+    progress: "",
+    imgUrl: "",
+    seriesEpisodeDetails: [],
+};
+
+const SERIES_STATUS_OPTIONS: Array<{ value: SeriesAiringStatus; label: string }> = [
+    { value: "Releasing", label: "Releasing" },
+    { value: "Finished", label: "Finished" },
+    { value: "On a break", label: "On a break" },
+    { value: "Upcoming", label: "Upcoming" },
+];
+
+export const AddSeriesForm = ({ editItem, header }: AddFormProps<SeriesItem>) => {
     // react query
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
+    const isEdit = !!editItem?.id;
+    const initialProgress = parseSeriesProgress(editItem?.progress);
 
     // state
-    const [formData, setFormData] = useState<SeriesItem>({
-        tvMazeID: 0,
-        title: "",
-        status: "Status: None",
-        rating: 0,
-        progress: "",
-        imgUrl: "",
-        seriesEpisodeDetails: [],
-    });
-    const [statusLabelState, setStatusLabelState] = useState<string>("Status: None");
-    const [seasonProgress, setSeasonProgress] = useState<string>("S0")
-    const [episodeProgress, setEpisodeProgress] = useState<string>("EP0")
-    const [episodeTitle, setEpisodeTitle] = useState<string>("")
+    const [formData, setFormData] = useState<SeriesItem>(editItem ?? EMPTY_SERIES);
+    const [statusLabelState, setStatusLabelState] = useState<string>(normaliseStatus("series", editItem?.status));
+    const [seasonProgress, setSeasonProgress] = useState<string>(`S${initialProgress.season}`)
+    const [episodeProgress, setEpisodeProgress] = useState<string>(`EP${initialProgress.episode}`)
+    const [episodeTitle, setEpisodeTitle] = useState<string>(initialProgress.name)
+    const [grabState, setGrabState] = useState<GrabState>("idle");
+    const [submitting, setSubmitting] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
 
 
     // get all seasons
-    const seasonOptions = Array.from( 
-        new Set(formData.seriesEpisodeDetails.map(ep => ep.seasonNum)) 
+    const seasonOptions = Array.from(
+        new Set(formData.seriesEpisodeDetails.map(ep => ep.seasonNum))
     ).map(num => `S${num}`);
     // get episode options based on season
     const filteredEpisodes = formData.seriesEpisodeDetails.filter(
@@ -242,231 +287,227 @@ export const AddSeriesForm = ({ closeForm }: { closeForm: () => void }) => {
         setFormData({ ...formData, status: status });
     };
 
-    // use tv maze api to get data on show
+    // pick a season, start at its first episode
+    const handleSetSeason = (season: string) => {
+        setSeasonProgress(season);
+        const firstEpisode = formData.seriesEpisodeDetails.find(ep => `S${ep.seasonNum}` === season);
+        setEpisodeProgress(firstEpisode ? `EP${firstEpisode.episodeNum}` : "");
+        setEpisodeTitle(firstEpisode?.episodeName ?? "");
+    };
+
+    // use tv maze api to get data on show (keeps what I've already set for my own tracking)
     const grabSeries = async () => {
+        setGrabState("loading");
         const show = await fetchSeriesDataAPI(formData.title);
-        if (show) setFormData(show);
+        if (show) {
+            setFormData((prev) => ({ ...show, id: prev.id, status: statusLabelState, rating: prev.rating, notes: prev.notes }));
+            setGrabState("found");
+        } else {
+            setGrabState("notFound");
+        }
     }
 
-    // handle create series item
-    const handleCreateSeriesItem = async () => {
+    const handleClear = () => {
+        setFormData({ ...EMPTY_SERIES, id: formData.id, title: formData.title, status: statusLabelState, rating: formData.rating, notes: formData.notes });
+        setSeasonProgress("S0");
+        setEpisodeProgress("EP0");
+        setEpisodeTitle("");
+        setGrabState("idle");
+    };
+
+    // concat season, episode and title together
+    const concatProgress = `${seasonProgress} ${episodeProgress} ${episodeTitle}`
+
+    // handle create / update series item
+    const handleSaveSeriesItem = async () => {
         // validate form data
-        if (
-            !checkEmptyInput(formData.title) ||
-            !checkEmptyInput(formData.imgUrl) || 
-            formData.tvMazeID == 0
-        ) {
-            alert("Required fields: Title, Image URL, tvMazeID");
+        if (!checkEmptyInput(formData.title)) {
+            setError("Give it a title first.");
             return;
         }
 
-        // concat season, episode and title together
-        const concatProgress = `${seasonProgress} ${episodeProgress} ${episodeTitle}`
-        const newSeriesItem = {
-            ...formData,
-            progress: concatProgress
-        };
+        const { id, ...rest } = formData;
+        const payload = cleanForSave({
+            ...rest,
+            status: statusLabelState,
+            progress: concatProgress,
+            updatedAt: Date.now(),
+        });
 
-
-        // create series item
+        setSubmitting(true);
+        setError(null);
         try {
-            await createSeriesItem(newSeriesItem)
-            // console.log("Series added successfully")
-
-            // reset season and episode and title
-            setSeasonProgress("")
-            setEpisodeProgress("")
-            setEpisodeTitle("")
-            // reset form data
-            setFormData({
-                tvMazeID: 0,
-                title: "",
-                status: "none",
-                rating: 0,
-                progress: "",
-                imgUrl: "",
-                seriesEpisodeDetails: [],
-            });
-            setStatusLabelState("Status: None")
+            if (isEdit && id) await updateSeriesItemByID(id, payload)
+            else await createSeriesItem(payload)
 
             // background refetch
             queryClient.invalidateQueries({ queryKey: ["seriesItems"] })
-
+            navigate(isEdit ? `/?type=series&item=series:${id}` : "/?type=series");
         } catch (error) {
-            console.error("Failed to add Series:", error)
+            console.error("Failed to save Series:", error)
+            setError(SAVE_ERROR);
+            setSubmitting(false);
         }
     }
 
+    const previewItem = fromSeries({
+        ...formData,
+        id: formData.id ?? "preview",
+        status: statusLabelState,
+        progress: concatProgress,
+    });
+    const previewProgressLabel = episodeTitle && previewItem.progress.label.startsWith("Season")
+        ? `${previewItem.progress.label}: ${episodeTitle}`
+        : undefined;
+
     return (
-        <div className="bg-[#1f1f1f] rounded-2xl shadow-xl p-6 sm:p-10 w-full flex flex-col gap-6 text-white">
-            {/* header */}
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#D69500]">Add New TV Show</h2>
-                <button
-                    className="px-3 py-1 sm:px-4 sm:py-2 bg-blue-700 rounded-lg hover:bg-blue-600 transition text-sm"
-                    onClick={closeForm}
-                >
-                    Close
-                </button>
-            </div>
+        <AddFormLayout
+            header={header}
+            preview={
+                <AddPreviewPanel
+                    item={previewItem}
+                    progressLabel={previewProgressLabel}
+                    submitLabel={isEdit ? "Save changes" : "Add to nest"}
+                    onSubmit={handleSaveSeriesItem}
+                    submitting={submitting}
+                    error={error}
+                />
+            }
+        >
+            <TitleLookup
+                value={formData.title}
+                onChange={(title) => setFormData({ ...formData, title })}
+                onGrab={grabSeries}
+                grabState={grabState}
+                source="TVmaze"
+                onClear={handleClear}
+            />
 
-            {/* form fields */}
-            <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                    {/* series poster */}
-                    <div className="flex justify-center">
-                        <img
-                            src={formData.imgUrl}
-                            alt={``}
-                            className="w-[50%]"
+            <FormSection title="Where I'm up to">
+                <Field label="My status">
+                    <PillGroup options={statusPills("series")} value={statusLabelState} onChange={handleSetStatus} ariaLabel="My status" />
+                </Field>
+
+                <Field label="Season">
+                    {seasonOptions.length > 0 ? (
+                        <PillGroup
+                            shape="circle"
+                            options={seasonOptions.map((s) => ({ value: s, label: s.replace("S", "") }))}
+                            value={seasonProgress}
+                            onChange={handleSetSeason}
+                            ariaLabel="Season"
                         />
-                    </div>
-                    <CustomInput
-                        label="Title"
-                        inputType="text"
-                        placeholder="Series Title"
-                        value={formData.title}
-                        onChange={(e) => {
-                            setFormData({ ...formData, title: e.target.value });
-                        }}
-                    />
-                    {/* search for tv show */}
-                    <button 
-                        className="flex items-center justify-between w-full px-3 py-1 text-sm text-white rounded border border-[#0CB321] 
-                        hover:bg-[#0f661a] transition"
-                        onClick={grabSeries}
+                    ) : (
+                        <p className="text-[15px] text-nest-muted">Grabbit a show to pick a season and episode.</p>
+                    )}
+                </Field>
+
+                <Field label="Last episode watched">
+                    <Select
+                        value={episodeOptions.includes(episodeProgress) ? episodeProgress : ""}
+                        disabled={filteredEpisodes.length === 0}
+                        onChange={(e) => setEpisodeProgress(e.target.value)}
                     >
-                        GRABBIT
-                    </button>
-                </div>
+                        <option value="" disabled>
+                            {filteredEpisodes.length === 0 ? "Pick a season first" : "Pick an episode"}
+                        </option>
+                        {filteredEpisodes.map((ep) => (
+                            <option key={`${ep.seasonNum}-${ep.episodeNum}`} value={`EP${ep.episodeNum}`}>
+                                {ep.episodeNum}. {ep.episodeName}
+                            </option>
+                        ))}
+                    </Select>
+                </Field>
 
-                <CustomInput
-                    label="Cover Image"
-                    inputType="text"
-                    placeholder="Image URL"
-                    value={formData.imgUrl || ""}
-                    onChange={(e) => {
-                        setFormData({ ...formData, imgUrl: e.target.value });
-                    }}
-                />
+                <RatingInput value={formData.rating} onChange={(rating) => setFormData({ ...formData, rating })} />
 
+                <Field label="Notes" hint="optional">
+                    <TextArea value={formData.notes ?? ""} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} />
+                </Field>
+            </FormSection>
 
-                {/* select progress from seasons and episodes */}
-                <div className="flex flex-col gap-2 mt-4">
-                    <label className="text-[#D69500] text-xl font-semibold">Season & Episode Progress</label>
-
-                    <div className="grid w-full grid-cols-2 sm:grid-cols-3 gap-x-3 sm:gap-0">
-                        {/* season label */}
-                        <p 
-                            className="col-start-1 row-start-1
-                            pb-2"
-                        >
-                            Select Season
-                        </p>
-                        {/* episode label */}
-                        <p 
-                            className="col-start-2 row-start-1
-                            pb-2"
-                        >
-                            Select Episode
-                        </p>
-                        {/* episode title label */}
-                        <p 
-                            className="col-start-1 sm:col-start-3 col-end-3 sm:col-end-4 row-start-3 sm:row-start-1
-                            pt-4 sm:pt-0"
-                        >
-                            Episdoe Title
-                        </p>
-
-                        {/* season dropdown */}
-                        <CustomDropdown 
-                            currentStatus={seasonProgress}
-                            options={seasonOptions}
-                            onSelect={(newVal) => {
-                                setSeasonProgress(newVal)
-                                // reset episode when season changes
-                                setEpisodeProgress("")
-                                setEpisodeTitle("")
-                            }}
-                        />
-                        {/* episode dropdown */}
-                        <CustomDropdown 
-                            isDisabled={!seasonProgress}
-                            currentStatus={episodeProgress}
-                            options={episodeOptions}
-                            onSelect={(newVal) => setEpisodeProgress(newVal)}
-                        />
-                        {/* episode title */}
-                        <label 
-                            className="text-[#23d33b] text-xl font-semibold
-                            col-start-1 sm:col-start-3 col-end-3 sm:col-end-4 row-start-4 sm:row-start-2"
-                        >
-                            {episodeTitle || "Select an episode"}
-                        </label>
-                    </div>
-                </div>
-
-
-                {/* status */}
-                <div className="flex flex-col gap-2 mt-4">
-                    <label className="text-[#D69500] text-xl font-semibold">Status</label>
-                    <MediaStatusBtn
-                        disabled={false}
-                        currentStatus={statusLabelState}
-                        options={[
-                            "Status: None",
-                            "Watching",
-                            "Completed",
-                            "On Hold",
-                            "Dropped",
-                            "Plan to Watch",
-                        ]}
-                        onSelect={(newStatus) => handleSetStatus(newStatus)}
-                    />
-                </div>
-
-                <CustomInput
-                    label="Rating"
-                    inputType="number"
-                    placeholder="Series Rating: 1-10"
-                    value={formData.rating.toString()}
-                    onChange={(e) => {
-                        setFormData({
-                            ...formData,
-                            rating: parseInt(e.target.value),
-                        });
-                    }}
-                />
-            </div>
-
-            {/* create series */}
-            <button
-                className="w-full py-2 sm:py-3 mt-6 bg-[#058000] text-white font-bold rounded-lg hover:bg-[#48d843] hover:text-black transition"
-                onClick={handleCreateSeriesItem}
+            <FormSection
+                title="The details"
+                subtitle={grabState === "found"
+                    ? "Filled in from TVmaze. Change anything that looks off."
+                    : "Fill in what you know. The rest can come later."}
             >
-                Create Tv Show
-            </button>
-        </div>
+                <Field label="Description">
+                    <TextArea rows={4} value={formData.description ?? ""} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
+                </Field>
+
+                <Field label="Genres">
+                    <ChipInput values={formData.genres ?? []} onChange={(genres) => setFormData({ ...formData, genres })} />
+                </Field>
+
+                <Field label="Series status">
+                    <PillGroup
+                        options={SERIES_STATUS_OPTIONS}
+                        value={formData.seriesStatus ?? null}
+                        onChange={(seriesStatus) => setFormData({ ...formData, seriesStatus })}
+                        ariaLabel="Series status"
+                    />
+                </Field>
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+                    <Field label="General score" hint="TVmaze, out of 10">
+                        <TextInput type="number" step={0.1} value={formData.generalScore ?? ""} onChange={(e) => setFormData({ ...formData, generalScore: toNum(e.target.value) })} />
+                    </Field>
+                    <Field label="Creator">
+                        <TextInput value={formData.creators ?? ""} onChange={(e) => setFormData({ ...formData, creators: e.target.value })} />
+                    </Field>
+                    <Field label="First aired">
+                        <TextInput type="number" value={formData.firstAired ?? ""} placeholder="Year" onChange={(e) => setFormData({ ...formData, firstAired: toNum(e.target.value) })} />
+                    </Field>
+                    <Field label="Last year" hint="if finished">
+                        <TextInput type="number" value={formData.lastAired ?? ""} placeholder="Year" onChange={(e) => setFormData({ ...formData, lastAired: toNum(e.target.value) })} />
+                    </Field>
+                    <Field label="Episode length" hint="minutes">
+                        <TextInput type="number" value={formData.episodeLength ?? ""} onChange={(e) => setFormData({ ...formData, episodeLength: toNum(e.target.value) })} />
+                    </Field>
+                </div>
+
+                <Field label="Cast">
+                    <TextInput value={formData.cast ?? ""} placeholder="Names, separated by commas" onChange={(e) => setFormData({ ...formData, cast: e.target.value })} />
+                </Field>
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    <Field label="Cover image">
+                        <TextInput value={formData.imgUrl ?? ""} placeholder="Image URL" onChange={(e) => setFormData({ ...formData, imgUrl: e.target.value })} />
+                    </Field>
+                    <Field label="TVmaze ID">
+                        <TextInput type="number" value={formData.tvMazeID || ""} onChange={(e) => setFormData({ ...formData, tvMazeID: toNum(e.target.value) ?? 0 })} />
+                    </Field>
+                </div>
+            </FormSection>
+        </AddFormLayout>
     );
 };
 
 
 
-// add tv movie form
-export const AddMovieForm = ({ closeForm }: { closeForm: () => void }) => {
+// add / edit movie form
+const EMPTY_MOVIE: MovieItem = {
+    title: "",
+    imgUrl: "",
+    year: 0,
+    director: "",
+    status: "Plan to Watch",
+    rating: 0,
+};
+
+export const AddMovieForm = ({ editItem, header }: AddFormProps<MovieItem>) => {
     // react query
     const queryClient = useQueryClient();
+    const navigate = useNavigate();
+    const isEdit = !!editItem?.id;
 
     // state
-    const [formData, setFormData] = useState<MovieItem>({
-        title: "",
-        imgUrl: "",
-        year: 0,
-        director: "",
-        status: "Status: None",
-        rating: 0,
-    });
-    const [statusLabelState, setStatusLabelState] = useState<string>("Status: None");
+    const [formData, setFormData] = useState<MovieItem>(editItem ?? EMPTY_MOVIE);
+    const [statusLabelState, setStatusLabelState] = useState<string>(normaliseStatus("movie", editItem?.status));
+    const [grabState, setGrabState] = useState<GrabState>("idle");
+    const [submitting, setSubmitting] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
 
 
 
@@ -476,168 +517,143 @@ export const AddMovieForm = ({ closeForm }: { closeForm: () => void }) => {
         setFormData({ ...formData, status: status });
     };
 
-    // use OMDB api to get data on show
+    // use OMDB api to get data on show (keeps what I've already set for my own tracking)
     const grabMovie = async () => {
+        setGrabState("loading");
         const show = await fetchMovieDataAPI(formData.title);
-        if (show) setFormData(show);
+        if (show) {
+            setFormData((prev) => ({
+                ...show,
+                id: prev.id,
+                status: statusLabelState,
+                rating: prev.rating,
+                notes: prev.notes,
+                watchProgressTime: prev.watchProgressTime ?? show.watchProgressTime,
+            }));
+            setGrabState("found");
+        } else {
+            setGrabState("notFound");
+        }
     }
 
-    // handle create movie item
-    const handleCreateMovieItem = async () => {
+    const handleClear = () => {
+        setFormData({ ...EMPTY_MOVIE, id: formData.id, title: formData.title, status: statusLabelState, rating: formData.rating, notes: formData.notes, watchProgressTime: formData.watchProgressTime });
+        setGrabState("idle");
+    };
+
+    // handle create / update movie item
+    const handleSaveMovieItem = async () => {
         // validate form data
-        if (
-            !checkEmptyInput(formData.title) ||
-            !checkEmptyInput(formData.imgUrl) || 
-            !checkEmptyInput(formData.director) || 
-            formData.year == 0
-        ) {
-            alert("Required fields: Title, Image URL, direcor, year");
+        if (!checkEmptyInput(formData.title)) {
+            setError("Give it a title first.");
             return;
         }
 
-        const newMovieItem = { ...formData }
+        const { id, ...rest } = formData;
+        const payload = cleanForSave({ ...rest, status: statusLabelState, updatedAt: Date.now() });
 
-        // create movie item
+        setSubmitting(true);
+        setError(null);
         try {
-            await createMovieItem(newMovieItem)
-            console.log("movie added successfully")
-
-            // reset form data
-            setFormData({
-                 title: "",
-                imgUrl: "",
-                year: 0,
-                director: "",
-                status: "Status: None",
-                rating: 0
-            });
-            setStatusLabelState("Status: None")
+            if (isEdit && id) await updateMovieItemByID(id, payload)
+            else await createMovieItem(payload)
 
             // background refetch
             queryClient.invalidateQueries({ queryKey: ["movieItems"] });
-
+            navigate(isEdit ? `/?type=movie&item=movie:${id}` : "/?type=movie");
         } catch (error) {
-            console.error("Failed to add Series:", error)
+            console.error("Failed to save movie:", error)
+            setError(SAVE_ERROR);
+            setSubmitting(false);
         }
     }
 
+    const previewItem = fromMovie({ ...formData, id: formData.id ?? "preview", status: statusLabelState });
+
     return (
-        <div className="bg-[#1f1f1f] rounded-2xl shadow-xl p-6 sm:p-10 w-full flex flex-col gap-6 text-white">
-            {/* header */}
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#D69500]">Add New Movie</h2>
-                <button
-                    className="px-3 py-1 sm:px-4 sm:py-2 bg-blue-700 rounded-lg hover:bg-blue-600 transition text-sm"
-                    onClick={closeForm}
-                >
-                    Close
-                </button>
-            </div>
+        <AddFormLayout
+            header={header}
+            preview={
+                <AddPreviewPanel
+                    item={previewItem}
+                    submitLabel={isEdit ? "Save changes" : "Add to nest"}
+                    onSubmit={handleSaveMovieItem}
+                    submitting={submitting}
+                    error={error}
+                />
+            }
+        >
+            <TitleLookup
+                value={formData.title}
+                onChange={(title) => setFormData({ ...formData, title })}
+                onGrab={grabMovie}
+                grabState={grabState}
+                source="OMDb"
+                onClear={handleClear}
+            />
 
-            {/* form fields */}
-            <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                    {/* movie poster */}
-                    <div className="flex justify-center">
-                        <img
-                            src={formData.imgUrl}
-                            alt={``}
-                            className="w-[50%]"
-                        />
-                    </div>
-                    {/* input title */}
-                    <CustomInput
-                        label="Title"
-                        inputType="text"
-                        placeholder="Movie Title"
-                        value={formData.title}
-                        onChange={(e) => {
-                            setFormData({ ...formData, title: e.target.value });
-                        }}
+            <FormSection title="Where I'm up to">
+                <Field label="My status">
+                    <PillGroup options={statusPills("movie")} value={statusLabelState} onChange={handleSetStatus} ariaLabel="My status" />
+                </Field>
+
+                <Field label="Minutes watched" hint={formData.runtime ? `of ${formData.runtime}` : undefined}>
+                    <TextInput
+                        type="number"
+                        min={0}
+                        value={parseWatchMinutes(formData.watchProgressTime) || ""}
+                        placeholder="0"
+                        onChange={(e) => setFormData({ ...formData, watchProgressTime: formatWatchTime(toNum(e.target.value) ?? 0) })}
                     />
-                    {/* search for movie */}
-                    <button 
-                        className="flex items-center justify-between w-full px-3 py-1 text-sm text-white rounded border border-[#0CB321] 
-                        hover:bg-[#0f661a] transition"
-                        onClick={grabMovie}
-                    >
-                        GRABBIT
-                    </button>
-                </div>
+                </Field>
 
-                {/* cover img */}
-                <CustomInput
-                    label="Cover Image"
-                    inputType="text"
-                    placeholder="Image URL"
-                    value={formData.imgUrl || ""}
-                    onChange={(e) => {
-                        setFormData({ ...formData, imgUrl: e.target.value });
-                    }}
-                />
+                <RatingInput value={formData.rating} onChange={(rating) => setFormData({ ...formData, rating })} />
 
-                {/* Director */}
-                <CustomInput
-                    label="Director"
-                    inputType="text"
-                    placeholder="Director"
-                    value={formData.director || ""}
-                    onChange={(e) => {
-                        setFormData({ ...formData, director: e.target.value });
-                    }}
-                />
+                <Field label="Notes" hint="optional">
+                    <TextArea value={formData.notes ?? ""} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} />
+                </Field>
+            </FormSection>
 
-                {/* year */}
-                <CustomInput
-                    label="Year"
-                    inputType="text"
-                    placeholder="Year"
-                    value={formData.year.toString()}
-                    onChange={(e) => {
-                        setFormData({ ...formData, year: parseInt(e.target.value) });
-                    }}
-                />
-
-                {/* status */}
-                <div className="flex flex-col gap-2 mt-4">
-                    <label className="text-[#D69500] text-xl font-semibold">Status</label>
-                    <MediaStatusBtn
-                        disabled={false}
-                        currentStatus={statusLabelState}
-                        options={[
-                            "Status: None",
-                            "Watching",
-                            "Completed",
-                            "On Hold",
-                            "Dropped",
-                            "Plan to Watch",
-                        ]}
-                        onSelect={(newStatus) => handleSetStatus(newStatus)}
-                    />
-                </div>
-
-                {/* rating */}
-                <CustomInput
-                    label="Rating"
-                    inputType="number"
-                    placeholder="Series Rating: 1-10"
-                    value={formData.rating.toString()}
-                    onChange={(e) => {
-                        setFormData({
-                            ...formData,
-                            rating: parseInt(e.target.value),
-                        });
-                    }}
-                />
-            </div>
-
-            {/* create series */}
-            <button
-                className="w-full py-2 sm:py-3 mt-6 bg-[#058000] text-white font-bold rounded-lg hover:bg-[#48d843] hover:text-black transition"
-                onClick={handleCreateMovieItem}
+            <FormSection
+                title="The details"
+                subtitle={grabState === "found"
+                    ? "Filled in from OMDb. Change anything that looks off."
+                    : "Fill in what you know. The rest can come later."}
             >
-                Create Movie
-            </button>
-        </div>
+                <Field label="Description">
+                    <TextArea rows={4} value={formData.description ?? ""} onChange={(e) => setFormData({ ...formData, description: e.target.value })} />
+                </Field>
+
+                <Field label="Genres">
+                    <ChipInput values={formData.genres ?? []} onChange={(genres) => setFormData({ ...formData, genres })} />
+                </Field>
+
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+                    <Field label="General score" hint="IMDb, out of 10">
+                        <TextInput type="number" step={0.1} value={formData.generalScore ?? ""} onChange={(e) => setFormData({ ...formData, generalScore: toNum(e.target.value) })} />
+                    </Field>
+                    <Field label="Director">
+                        <TextInput value={formData.director ?? ""} onChange={(e) => setFormData({ ...formData, director: e.target.value })} />
+                    </Field>
+                    <Field label="Year">
+                        <TextInput type="number" value={formData.year || ""} onChange={(e) => setFormData({ ...formData, year: toNum(e.target.value) ?? 0 })} />
+                    </Field>
+                    <Field label="Runtime" hint="minutes">
+                        <TextInput type="number" value={formData.runtime ?? ""} onChange={(e) => setFormData({ ...formData, runtime: toNum(e.target.value) })} />
+                    </Field>
+                    <Field label="IMDb ID">
+                        <TextInput value={formData.imdbID ?? ""} placeholder="tt0000000" onChange={(e) => setFormData({ ...formData, imdbID: e.target.value })} />
+                    </Field>
+                </div>
+
+                <Field label="Cast">
+                    <TextInput value={formData.cast ?? ""} placeholder="Names, separated by commas" onChange={(e) => setFormData({ ...formData, cast: e.target.value })} />
+                </Field>
+
+                <Field label="Cover image">
+                    <TextInput value={formData.imgUrl ?? ""} placeholder="Image URL" onChange={(e) => setFormData({ ...formData, imgUrl: e.target.value })} />
+                </Field>
+            </FormSection>
+        </AddFormLayout>
     );
 };
