@@ -15,7 +15,7 @@ import { useFecthAllMangaItems, useFetchAllMovieItems, useFetchAllSeriesItems } 
 import { useNestUpdate } from "../hooks/useNestUpdate";
 
 // utility
-import { BUCKET_TABS, fromManga, fromMovie, fromSeries, stepPatch, type NestBucket, type NestItem, type NestKind } from "../utility/nest";
+import { BUCKET_TABS, fromManga, fromMovie, fromSeries, type NestBucket, type NestItem, type NestKind } from "../utility/nest";
 
 
 type TypeFilter = NestKind | "all";

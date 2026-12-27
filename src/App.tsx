@@ -8,11 +8,13 @@ import ComingSoon from "./pages/ComingSoon";
 
 // cpmponents
 import Navbar from "./components/common/Navbar";
+import ScrollToTop from "./components/common/ScrollToTop";
 
 
 const App = () => {
     return (
         <Router>
+            <ScrollToTop />
             <div className="relative">
                 <Navbar />
                 <Routes>
