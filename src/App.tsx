@@ -1,10 +1,8 @@
-import { BrowserRouter as Router, Route, Routes } from "react-router-dom";
+import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 
 // pages
 import Home from "./pages/Home";
-import Manga from "./pages/Manga";
-import Movies from "./pages/Movies";
-import Series from "./pages/Series";
+import AddToNest from "./pages/AddToNest";
 import Login from "./pages/Login";
 import ComingSoon from "./pages/ComingSoon";
 
@@ -15,17 +13,22 @@ import Navbar from "./components/common/Navbar";
 const App = () => {
     return (
         <Router>
-            <Navbar />
-            <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/manga" element={<Manga />} />
-                <Route path="/movies" element={<Movies />} />
-                <Route path="/series" element={<Series />} />
+            <div className="relative">
+                <Navbar />
+                <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/add" element={<AddToNest />} />
 
-                <Route path="/login" element={<Login />} />
+                    {/* old per-type pages now live as tabs on the home page */}
+                    <Route path="/series" element={<Navigate to="/?type=series" replace />} />
+                    <Route path="/movies" element={<Navigate to="/?type=movie" replace />} />
+                    <Route path="/manga" element={<Navigate to="/?type=manga" replace />} />
 
-                <Route path="/coming-soon" element={<ComingSoon />} />
-            </Routes>
+                    <Route path="/login" element={<Login />} />
+
+                    <Route path="/coming-soon" element={<ComingSoon />} />
+                </Routes>
+            </div>
         </Router>
     );
 };
