@@ -1,13 +1,96 @@
 @import "tailwindcss";
 
-body {
-    background-color: var(--color-gray-600);
+/* === media nest design tokens === */
+@theme {
+    --color-nest-bg: #0e1711;
+    --color-nest-panel: #17211b;
+    --color-nest-chip: #1f2b23;
+    --color-nest-chip-hover: #29382e;
+    --color-nest-line: #3a463e;
+    --color-nest-text: #eef3ec;
+    --color-nest-muted: #a3ada5;
+    --color-nest-amber: #f0ad2c;
+    --color-nest-amber-hover: #f5bd4f;
+    --color-nest-green: #6fbf55;
+    --color-nest-danger: #e8735a;
+
+    --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
 }
 
-h1 {
-    margin: 0;
+/* base styles live in the base layer so tailwind utilities (mt-*, etc) still win */
+@layer base {
+    html {
+        color-scheme: dark;
+    }
+
+    body {
+        background-color: var(--color-nest-bg);
+        color: var(--color-nest-text);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    h1,
+    h2,
+    h3 {
+        margin: 0;
+        font-family: var(--font-display);
+        letter-spacing: -0.02em;
+    }
+
+    p {
+        margin: 0;
+    }
 }
 
-p {
-    margin: 0;
+/* amber range slider used for ratings */
+.nest-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+        to right,
+        var(--color-nest-amber) 0%,
+        var(--color-nest-amber) var(--fill, 0%),
+        var(--color-nest-line) var(--fill, 0%),
+        var(--color-nest-line) 100%
+    );
+    outline: none;
+    cursor: pointer;
+}
+.nest-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: var(--color-nest-amber);
+    border: 2px solid var(--color-nest-bg);
+}
+.nest-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: var(--color-nest-amber);
+    border: 2px solid var(--color-nest-bg);
+}
+.nest-range:disabled {
+    cursor: default;
+}
+
+/* native select arrow tint */
+select.nest-select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23eef3ec' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    padding-right: 2.5rem;
+}
+select.nest-select option {
+    background-color: var(--color-nest-panel);
+    color: var(--color-nest-text);
 }
