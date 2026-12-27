@@ -10,7 +10,7 @@ import { fetchAllMangaItemsEnriched } from "../utility/fetchHelpers"
 
 
 
-// custom hook to fetch all manga items, add coverUrl from mangadex api call if mangadexID is available
+// custom hook to fetch all manga items
 export const useFecthAllMangaItems = () => {
     return useQuery<MangaItemWithCover[]>({
         queryKey: ["mangaItems"],
