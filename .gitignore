@@ -25,3 +25,6 @@ dist-ssr
 
 .env
 .vercel
+
+# design source files (only the assets in public/logo and public/imgs ship)
+public/designs
