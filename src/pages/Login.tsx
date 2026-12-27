@@ -3,6 +3,10 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from 'react-router-dom';
 // context
 import { useAuth } from "../hooks/useFirebaseAuth";
+// components
+import NestHero from "../components/common/NestHero";
+import { Field, TextInput } from "../components/ui/Form";
+import { buttonClasses } from "../components/ui/styles";
 
 const Login = () => {
     // navigate
@@ -19,11 +23,11 @@ const Login = () => {
         e.preventDefault();
         try {
             setError(null);
-            
+
             await login(email, password);
             // redirect
             navigate("/");
-            
+
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             setError(err.message);
@@ -32,35 +36,41 @@ const Login = () => {
 
 
     return (
-        <div className="flex flex-col items-center justify-center min-h-lvh bg-[#1a1a1a] pt-20">
-            <h1 className="text-4xl font-bold text-gray-300 pb-5">Login</h1>
-            <form
-                onSubmit={handleSubmit}
-                className="flex flex-col items-center justify-center w-full max-w-sm space-y-3"
-            >
-                <input
-                    type="email"
-                    placeholder="Email"
-                    className="px-6 py-2 bg-gray-200 text-gray-800 rounded w-full"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                />
-                <input
-                    type="password"
-                    placeholder="Password"
-                    className="px-6 py-2 bg-gray-200 text-gray-800 rounded w-full"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                    type="submit"
-                    disabled={loading}
-                    className="px-6 py-2 bg-blue-600 text-white rounded w-full hover:bg-blue-700 transition disabled:opacity-50"
+        <div className="min-h-svh bg-nest-bg pb-24">
+            <NestHero title="Back to the nest" size="sm" />
+
+            <main className="mx-auto max-w-[90rem] px-5 pt-10 sm:px-10 lg:px-14">
+                <form
+                    onSubmit={handleSubmit}
+                    className="flex w-full max-w-md flex-col gap-6 rounded-3xl bg-nest-panel p-6 sm:p-8"
                 >
-                    {loading ? "Loading..." : "Login"}
-                </button>
-                {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
-            </form>
+                    <p className="text-[15px] text-nest-muted">Admin login</p>
+                    <Field label="Email">
+                        <TextInput
+                            type="email"
+                            autoComplete="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                        />
+                    </Field>
+                    <Field label="Password">
+                        <TextInput
+                            type="password"
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                        />
+                    </Field>
+                    {error && <p className="text-[15px] text-nest-danger">{error}</p>}
+                    <button
+                        type="submit"
+                        disabled={loading}
+                        className={buttonClasses("amber", "lg", "w-full")}
+                    >
+                        {loading ? "Loading..." : "Login"}
+                    </button>
+                </form>
+            </main>
         </div>
     );
 };
