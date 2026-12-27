@@ -2,8 +2,19 @@
 import { type User } from "firebase/auth";
 
 
+// shared optional fields every media item can carry (filled in over time)
+export interface MediaExtras {
+    description?: string;
+    genres?: string[];
+    cast?: string;
+    generalScore?: number;
+    notes?: string;
+    updatedAt?: number;
+}
+
+
 // MANGA
-export interface MangaItem {
+export interface MangaItem extends MediaExtras {
     id?: string;
     mangadexID?: string;
     imgUrl?: string; // firebase optional
@@ -13,15 +24,18 @@ export interface MangaItem {
     rating: number;
     status: string;
     readMangaUrl?: string;
+    totalChapters?: number;
 }
 // Manga item with guaranteed coverUrl
-export type MangaItemWithCover = MangaItem & { 
-    coverUrl: string 
+export type MangaItemWithCover = MangaItem & {
+    coverUrl: string
 };
 
 
 // SERIES
-export interface SeriesItem {
+export type SeriesAiringStatus = "Releasing" | "Finished" | "On a break" | "Upcoming";
+
+export interface SeriesItem extends MediaExtras {
     id?: string;
     tvMazeID: number;
     title: string;
@@ -34,12 +48,17 @@ export interface SeriesItem {
     status: string;
     progress: string;
     rating: number;
+    creators?: string;
+    firstAired?: number;
+    lastAired?: number;
+    episodeLength?: number;
+    seriesStatus?: SeriesAiringStatus;
 }
 
 
 
 // MOVIES
-export interface MovieItem {
+export interface MovieItem extends MediaExtras {
     id?: string;
     title: string;
     imgUrl: string;
@@ -48,6 +67,8 @@ export interface MovieItem {
     status: string;
     rating: number;
     watchProgressTime?: string;
+    runtime?: number;
+    imdbID?: string;
 }
 
 
