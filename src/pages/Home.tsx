@@ -237,7 +237,8 @@ const Home = () => {
                         {/* detail panel (desktop) */}
                         <aside className="hidden lg:block">
                             {selectedItem && (
-                                <div className="sticky top-6">
+                                // stays pinned while the page scrolls, and scrolls inside itself if taller than the screen
+                                <div className="sticky top-6 max-h-[calc(100svh-3rem)] overflow-y-auto rounded-3xl">
                                     <NestDetailPanel
                                         key={selectedItem.key}
                                         item={selectedItem}
