@@ -35,6 +35,13 @@ export type MangaItemWithCover = MangaItem & {
 // SERIES
 export type SeriesAiringStatus = "Releasing" | "Finished" | "On a break" | "Upcoming";
 
+// one hit from the tvmaze title search
+export interface TvMazeRawShow {
+    id: number;
+    name: string;
+    imgUrl: string;
+}
+
 export interface SeriesItem extends MediaExtras {
     id?: string;
     tvMazeID: number;

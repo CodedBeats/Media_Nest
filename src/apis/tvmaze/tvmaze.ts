@@ -1,5 +1,5 @@
 // utility
-import type { SeriesAiringStatus } from "../../utility/interfaces";
+import type { SeriesAiringStatus, TvMazeRawShow } from "../../utility/interfaces";
 
 interface TvMazeShowData {
     tvMazeID: number;
@@ -40,10 +40,20 @@ const stripHtml = (html?: string | null): string | undefined => {
     return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 }
 
-export const getTvMazeShowData = async (showName: string): Promise<TvMazeShowData> => {
+// what tvmaze sends back per search hit
+interface TvMazeMultiSearchResult {
+    score: number;
+    show: {
+        id: number;
+        name: string;
+        image?: { medium: string } | null;
+    };
+}
+
+export const getTVMazeSeriesList = async (query: string): Promise<Array<TvMazeRawShow>> => {
     try {
-        const encodedShowName = encodeURIComponent(showName);
-        const url = `https://api.tvmaze.com/singlesearch/shows?q=${encodedShowName}&embed[]=cast&embed[]=crew`
+        const encodedQuery = encodeURIComponent(query)
+        const url = `https://api.tvmaze.com/search/shows?q=${encodedQuery}`
 
         const response = await fetch(url)
 
@@ -51,32 +61,61 @@ export const getTvMazeShowData = async (showName: string): Promise<TvMazeShowDat
             throw new Error(`HTTP error, status: ${response.status}`)
         }
 
-        const data = await response.json()
-        // console.log("show data", data)
+        const data: TvMazeMultiSearchResult[] = await response.json()
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const castList: any[] = data._embedded?.cast ?? []
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const crewList: any[] = data._embedded?.crew ?? []
-        const cast = castList.slice(0, 3).map((c) => c.person?.name).filter(Boolean).join(", ")
-        const creators = crewList.filter((c) => c.type === "Creator").map((c) => c.person?.name).filter(Boolean).join(", ")
-        const status = mapTvMazeStatus(data.status)
+        // grab data from first 5 results
+        const seriesList: TvMazeRawShow[] = data.slice(0, 5).map(({ show }) => ({
+            id: show.id,
+            name: show.name,
+            imgUrl: show.image?.medium ?? "",
+        }))
+        console.log("all series fetched:", seriesList)
 
-        return {
-            tvMazeID: data.id,
-            imgUrl: data.image?.original ?? "",
-            showName: data.name,
-            description: stripHtml(data.summary),
-            genres: data.genres ?? [],
-            firstAired: yearFromDate(data.premiered),
-            lastAired: yearFromDate(data.ended),
-            episodeLength: data.averageRuntime ?? data.runtime ?? undefined,
-            generalScore: data.rating?.average ?? undefined,
-            seriesStatus: status,
-            cast: cast || undefined,
-            creators: creators || undefined,
+        return seriesList
+    } catch (err) {
+        console.log("error fetching data", err)
+        throw err
+    }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mapShowData = (data: any): TvMazeShowData => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const castList: any[] = data._embedded?.cast ?? []
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const crewList: any[] = data._embedded?.crew ?? []
+    const cast = castList.slice(0, 3).map((c) => c.person?.name).filter(Boolean).join(", ")
+    const creators = crewList.filter((c) => c.type === "Creator").map((c) => c.person?.name).filter(Boolean).join(", ")
+    const status = mapTvMazeStatus(data.status)
+
+    return {
+        tvMazeID: data.id,
+        imgUrl: data.image?.original ?? "",
+        showName: data.name,
+        description: stripHtml(data.summary),
+        genres: data.genres ?? [],
+        firstAired: yearFromDate(data.premiered),
+        lastAired: yearFromDate(data.ended),
+        episodeLength: data.averageRuntime ?? data.runtime ?? undefined,
+        generalScore: data.rating?.average ?? undefined,
+        seriesStatus: status,
+        cast: cast || undefined,
+        creators: creators || undefined,
+    }
+}
+
+// exact show by tvmaze id (used when the user picks from the search list)
+export const getTvMazeShowDataByID = async (showID: number): Promise<TvMazeShowData> => {
+    try {
+        const url = `https://api.tvmaze.com/shows/${showID}?embed[]=cast&embed[]=crew`
+
+        const response = await fetch(url)
+
+        if (!response.ok) {
+            throw new Error(`HTTP error, status: ${response.status}`)
         }
 
+        return mapShowData(await response.json())
     } catch (err) {
         console.log("error fetching data", err)
         throw err

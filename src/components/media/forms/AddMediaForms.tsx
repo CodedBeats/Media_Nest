@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 
 // components
-import { AddFormLayout, AddPreviewPanel, FormSection, TitleLookup, type GrabState } from "./AddFormParts"
+import { AddFormLayout, AddPreviewPanel, FormSection, SeriesPicker, TitleLookup, type GrabState } from "./AddFormParts"
 import { ChipInput, Field, RatingInput, Select, TextArea, TextInput } from "../../ui/Form"
 import { PillGroup } from "../../ui/Pills"
 
@@ -19,9 +19,9 @@ import {
 } from "../../../apis/firebase/firestore"
 
 // utility
-import { type MangaItem, type MovieItem, type SeriesAiringStatus, type SeriesItem } from "../../../utility/interfaces"
+import { type MangaItem, type MovieItem, type SeriesAiringStatus, type SeriesItem, type TvMazeRawShow } from "../../../utility/interfaces"
 import { checkEmptyInput } from "../../../utility/manipulateStr"
-import { fetchMovieDataAPI, fetchSeriesDataAPI } from "../../../utility/fetchHelpers"
+import { fetchMovieDataAPI, fetchMultipleSeries, fetchSeriesDataByID } from "../../../utility/fetchHelpers"
 import {
     STATUS_OPTIONS,
     buildMangaProgress,
@@ -251,6 +251,7 @@ export const AddSeriesForm = ({ editItem, header }: AddFormProps<SeriesItem>) =>
     const [episodeProgress, setEpisodeProgress] = useState<string>(`EP${initialProgress.episode}`)
     const [episodeTitle, setEpisodeTitle] = useState<string>(initialProgress.name)
     const [grabState, setGrabState] = useState<GrabState>("idle");
+    const [grabbedSeriesList, setGrabbedSeriesList] = useState<Array<TvMazeRawShow>>([]);
     const [submitting, setSubmitting] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -295,15 +296,35 @@ export const AddSeriesForm = ({ editItem, header }: AddFormProps<SeriesItem>) =>
         setEpisodeTitle(firstEpisode?.episodeName ?? "");
     };
 
-    // use tv maze api to get data on show (keeps what I've already set for my own tracking)
+    // search tv maze, then let the user pick which show they meant
     const grabSeries = async () => {
         setGrabState("loading");
-        const show = await fetchSeriesDataAPI(formData.title);
-        if (show) {
-            setFormData((prev) => ({ ...show, id: prev.id, status: statusLabelState, rating: prev.rating, notes: prev.notes }));
-            setGrabState("found");
+        setGrabbedSeriesList([]);
+        const series = await fetchMultipleSeries(formData.title);
+
+        // up to 5 results from search
+        if (series && series.length > 0) {
+            setGrabbedSeriesList(series);
+            setGrabState("choosing");
         } else {
             setGrabState("notFound");
+        }
+    }
+
+    // fetch full data for the picked show
+    const pickSeries = async (picked: TvMazeRawShow) => {
+        setError(null);
+        setGrabState("loading");
+        const series = await fetchSeriesDataByID(picked.id);
+
+        if (series) {
+            setFormData((prev) => ({ ...series, id: prev.id, status: statusLabelState, rating: prev.rating, notes: prev.notes }));
+            setGrabbedSeriesList([]);
+            setGrabState("found");
+        } else {
+            // keep the list so they you try another
+            setGrabState("choosing");
+            setError("Couldn't load that show. Try another or try again.");
         }
     }
 
@@ -312,6 +333,7 @@ export const AddSeriesForm = ({ editItem, header }: AddFormProps<SeriesItem>) =>
         setSeasonProgress("S0");
         setEpisodeProgress("EP0");
         setEpisodeTitle("");
+        setGrabbedSeriesList([]);
         setGrabState("idle");
     };
 
@@ -382,6 +404,10 @@ export const AddSeriesForm = ({ editItem, header }: AddFormProps<SeriesItem>) =>
                 source="TVmaze"
                 onClear={handleClear}
             />
+
+            {grabState === "choosing" && (
+                <SeriesPicker shows={grabbedSeriesList} onPick={pickSeries} />
+            )}
 
             <FormSection title="Where I'm up to">
                 <Field label="My status">

@@ -9,6 +9,7 @@ import { buttonClasses } from "../../ui/styles";
 
 // utility
 import { factRows, type NestItem } from "../../../utility/nest";
+import type { TvMazeRawShow } from "../../../utility/interfaces";
 
 
 // two column add page layout: form on the left, sticky preview on the right
@@ -53,7 +54,8 @@ export const FormSection = ({
 );
 
 
-export type GrabState = "idle" | "loading" | "found" | "notFound";
+// "choosing" = search came back with several hits and we are waiting on the user to pick one
+export type GrabState = "idle" | "loading" | "choosing" | "found" | "notFound";
 
 // title input row with the amber grabbit button + lookup status line
 export const TitleLookup = ({
@@ -104,6 +106,8 @@ export const TitleLookup = ({
             <p className={grabState === "notFound" ? "text-nest-danger" : "text-nest-muted"}>
                 {disabledHint
                     ? disabledHint
+                    : grabState === "choosing"
+                        ? `Found a few on ${source}. Pick the right one.`
                     : grabState === "found"
                         ? `Found on ${source}. The details below are filled in.`
                         : grabState === "notFound"
@@ -117,6 +121,40 @@ export const TitleLookup = ({
             )}
         </div>
     </div>
+);
+
+
+// small list of search hits under the title row, click one to pick it
+export const SeriesPicker = ({
+    shows,
+    onPick,
+}: {
+    shows: Array<TvMazeRawShow>;
+    onPick: (show: TvMazeRawShow) => void;
+}) => (
+    <ul className="flex flex-col gap-2 mt-[-40px] rounded-2xl border border-nest-line p-2" aria-label="Search results">
+        {shows.map((show) => (
+            <li key={show.id}>
+                <button
+                    type="button"
+                    onClick={() => onPick(show)}
+                    className="flex w-full cursor-pointer items-center gap-4 rounded-xl p-2 text-left transition-colors
+                    hover:bg-nest-chip focus:outline-none focus-visible:ring-1 focus-visible:ring-nest-amber"
+                >
+                    {show.imgUrl ? (
+                        <img
+                            src={show.imgUrl}
+                            alt=""
+                            className="h-16 w-11 shrink-0 rounded-md object-cover"
+                        />
+                    ) : (
+                        <div className="h-16 w-11 shrink-0 rounded-md bg-nest-chip" />
+                    )}
+                    <span className="text-[16px] font-medium">{show.name}</span>
+                </button>
+            </li>
+        ))}
+    </ul>
 );
 
 

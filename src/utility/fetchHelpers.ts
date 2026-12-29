@@ -1,42 +1,49 @@
 // apis
-import { getTvMazeShowData, getTvMazeShowEpisodes } from "../apis/tvmaze/tvmaze";
+import { getTVMazeSeriesList, getTvMazeShowDataByID, getTvMazeShowEpisodes } from "../apis/tvmaze/tvmaze";
 import { getOMDBMovieData } from "../apis/omdb/omdb";
 import { fetchAllMangaItems } from "../apis/firebase/firestore";
 
 // interface
-import type { SeriesItem, MovieItem } from "./interfaces";
+import type { SeriesItem, MovieItem, TvMazeRawShow } from "./interfaces";
 
-
-// fetch tv series data
-export const fetchSeriesDataAPI = async (seriesName: string): Promise<SeriesItem | null> => {
+export const fetchMultipleSeries = async (query: string): Promise<Array<TvMazeRawShow> | null> => {
     try {
-        if (!seriesName.trim()) throw new Error("Empty series name");
+        const fetchedSeriesListData = await getTVMazeSeriesList(query);
+        return fetchedSeriesListData;
+    } catch (err) {
+        console.error("Error fetching series list:", err);
+        return null;
+    }
+}
 
-        const fetchedSeriesData = await getTvMazeShowData(seriesName);
-        const fetchedSeriesEpisodes = await getTvMazeShowEpisodes(fetchedSeriesData?.tvMazeID || 0);
+// tvmaze show data + episodes -> blank series item
+const buildSeriesItem = async (fetchedSeriesData: Awaited<ReturnType<typeof getTvMazeShowDataByID>>): Promise<SeriesItem> => {
+    const fetchedSeriesEpisodes = await getTvMazeShowEpisodes(fetchedSeriesData.tvMazeID || 0);
 
-        const seriesDataFoundation = {
-            tvMazeID: fetchedSeriesData?.tvMazeID,
-            title: fetchedSeriesData?.showName,
-            imgUrl: fetchedSeriesData?.imgUrl,
-            seriesEpisodeDetails: fetchedSeriesEpisodes ?? [],
-            status: "none",
-            progress: "S0 EP0 episodeTitle",
-            rating: 0,
-            description: fetchedSeriesData?.description,
-            genres: fetchedSeriesData?.genres,
-            cast: fetchedSeriesData?.cast,
-            creators: fetchedSeriesData?.creators,
-            firstAired: fetchedSeriesData?.firstAired,
-            lastAired: fetchedSeriesData?.lastAired,
-            episodeLength: fetchedSeriesData?.episodeLength,
-            generalScore: fetchedSeriesData?.generalScore,
-            seriesStatus: fetchedSeriesData?.seriesStatus,
-        }
+    return {
+        tvMazeID: fetchedSeriesData.tvMazeID,
+        title: fetchedSeriesData.showName,
+        imgUrl: fetchedSeriesData.imgUrl,
+        seriesEpisodeDetails: fetchedSeriesEpisodes ?? [],
+        status: "none",
+        progress: "S0 EP0 episodeTitle",
+        rating: 0,
+        description: fetchedSeriesData.description,
+        genres: fetchedSeriesData.genres,
+        cast: fetchedSeriesData.cast,
+        creators: fetchedSeriesData.creators,
+        firstAired: fetchedSeriesData.firstAired,
+        lastAired: fetchedSeriesData.lastAired,
+        episodeLength: fetchedSeriesData.episodeLength,
+        generalScore: fetchedSeriesData.generalScore,
+        seriesStatus: fetchedSeriesData.seriesStatus,
+    };
+};
 
-        console.log(seriesDataFoundation)
-
-        return seriesDataFoundation
+// fetch tv series data for an exact tvmaze id (the one picked from the list)
+export const fetchSeriesDataByID = async (tvMazeID: number): Promise<SeriesItem | null> => {
+    try {
+        return await buildSeriesItem(await getTvMazeShowDataByID(tvMazeID));
     } catch (err) {
         console.error("Error fetching series:", err);
         return null;

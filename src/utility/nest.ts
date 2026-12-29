@@ -396,7 +396,7 @@ const episodesFact = (item: SeriesItem): string | undefined => {
     const length = item.episodeLength;
     if (total && seasons) {
         const base = `${total} in ${seasons} season${seasons === 1 ? "" : "s"}`;
-        return length ? `${base}, about ${length} min` : base;
+        return length ? `${base}, about ${length} min each` : base;
     }
     return length ? `About ${length} min each` : undefined;
 };
