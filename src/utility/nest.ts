@@ -43,9 +43,9 @@ export const KIND_LABELS: Record<NestKind, string> = {
 };
 
 export const STATUS_OPTIONS: Record<NestKind, string[]> = {
-    series: ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"],
-    movie: ["Watching", "Plan to Watch", "Completed", "On Hold", "Dropped"],
-    manga: ["Reading", "Plan to Read", "Completed", "On Hold", "Dropped"],
+    series: ["Watching", "Plan to Watch", "Completed", "Completed and re-watching", "On Hold", "Dropped"],
+    movie: ["Watching", "Plan to Watch", "Completed", "Completed and re-watching", "On Hold", "Dropped"],
+    manga: ["Reading", "Plan to Read", "Completed", "Completed and re-reading", "On Hold", "Dropped"],
 };
 
 export const BUCKET_TABS: Array<{ value: NestBucket | "all"; label: string }> = [
@@ -66,10 +66,14 @@ export const normaliseStatus = (kind: NestKind, status?: string): string => {
     return options[1];
 };
 
+// 
+
 export const statusToBucket = (status: string): NestBucket => {
     switch (status) {
         case "Watching":
         case "Reading":
+        case "Completed and re-watching":
+        case "Completed and re-reading":
             return "inProgress";
         case "On Hold":
             return "onHold";
