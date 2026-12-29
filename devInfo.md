@@ -16,3 +16,18 @@ run `npm run verify` to run checks 1, 2, 4 and 6 below in order (stops at the fi
 
 3, 5 and 7 are left out of `verify`: 3 needs a file path, 5 never exits, 7 opens a pager.
 `verify` runs the bundle step as `vite build` since 1 already did the typecheck.
+
+## Prod
+pull from master into vercel-deployment, push
+
+## GIT
+### Branches
+- auth
+- firebase
+- anilist-api
+- omdb-api
+- tvmaze-api
+- ui
+- vercel-deployment <!-- prod branch -->
+- docs
+
